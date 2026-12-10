@@ -28,7 +28,7 @@ A **Sender** is the API handle you pass as `Zavu-Sender`; **accounts** (a WhatsA
 | `contact.identity_linked` | Contacts | A WhatsApp contact known by BSUID was tied to a phone number, a contact known by phone received a BSUID, or a contact changed their number. `data` carries `contactId`, `bsuid`, `phoneNumber`, `reason` (`provider_reported`, `contact_shared`, `phone_changed`, `bsuid_changed`); `previousPhoneNumber` with `phone_changed`, where `bsuid` is `null` if WhatsApp never reported one; `mergedContactId` when two contacts were merged into `contactId`; `previousBsuid` when a BSUID you may hold no longer identifies the contact. Sent once per link |
 | `message.queued` | Outbound | Message queued for delivery |
 | `message.sent` | Outbound | Message sent to carrier |
-| `message.delivered` | Outbound | Message delivered to recipient |
+| `message.delivered` | Outbound | Message delivered to recipient. Never sent for Telegram, which reports no delivery to a bot: a Telegram message ends at `message.sent` |
 | `message.read` | Outbound | Message read by recipient |
 | `message.failed` | Outbound | Message delivery failed |
 | `broadcast.status_changed` | Broadcasts | Broadcast status changed |
@@ -93,7 +93,7 @@ The top-level envelope is the same for every event; event-specific fields live i
 
 ## Inbound Message Data (`message.inbound`)
 
-For `message.inbound`, `data` carries the message. On inbound, `to` is your own number (the message's destination) and `from` is the sender.
+For `message.inbound`, `data` carries the message. On inbound, `to` is your own address on that channel (the message's destination) and `from` is the sender. There is no `status`: only the status events (`message.queued`, `sent`, `delivered`, `read`, `failed`) carry one.
 
 | Field | Description |
 |-------|-------------|
@@ -102,16 +102,21 @@ For `message.inbound`, `data` carries the message. On inbound, `to` is your own 
 | `contactId` | The Zavu contact. Unlike `from`, it does not change when a WhatsApp contact's identifier switches between BSUID and phone number: **key on this, not on `from`**. The exception is a merge of two contacts for one person; `contact.identity_linked` then carries the old id as `mergedContactId`. Absent on reactions. |
 | `whatsapp` | WhatsApp only, when the BSUID is known: `{ bsuid, username? }`. |
 | `from` | Sender: the contact for a 1:1, or the participant for a group message. Usually an E.164 phone number, but for WhatsApp contacts who adopted a username and hid their number it is their business-scoped user ID (BSUID, e.g. `US.13491208655302741918`) — treat it as opaque and pass it back as `to` when replying. It is the phone only when WhatsApp includes it in that message, so it can switch between phone and BSUID for the same person. |
-| `to` | Your own number (the message's destination). |
+| `to` | Your own address on that channel: your phone number or email address, your Telegram bot's username, your Instagram username or your Facebook Page's name. When no name is known: the Instagram account ID, the Page ID, or on Telegram `bot:` plus the sender ID. |
 | `channel` | Delivery channel (`sms`, `whatsapp`, `telegram`, `email`, `instagram`, `messenger`, `voice`). |
 | `messageType` | `text`, `image`, `video`, etc. A reply to a `location_request` arrives as `location` (not a new type) with `content.replyToMessageId` set to the request — match on that to correlate. |
-| `text` | Text body or media caption, when present. |
+| `text` | Text body or media caption, when present. On a button tap (`isCallbackQuery` or `isPostback`), the button's data. On email, the plain-text body. |
+| `subject` / `htmlBody` | Email only: the subject line and the HTML body. |
+| `content` | Location fields, contact cards, an interactive reply, media details or the context of a quoted message. Absent when there is none. |
+| `profileName` | The name the channel reported: WhatsApp profile name, email display name, or Telegram first name (username when there is none). `null` when the channel reports none. |
 | `providerTimestamp` | The provider's original receive time (Unix ms) for WhatsApp, Telegram, Instagram, Messenger; `null` for SMS and email. Compare with the top-level `timestamp` to detect delayed deliveries. |
 | `heldAt` | Only on a message held while the monthly allowance was spent and delivered later, once the team paid: when it was held (Unix ms). Such a message can be days old; decide whether an automated reply still makes sense. |
 | `referral` | Click-to-WhatsApp ad attribution. WhatsApp only, and only on the first message of an ad-originated thread. See "Click-to-WhatsApp attribution" below. |
-| `telegramChatId` | Telegram only: the chat ID to send back to, without a prefix. |
+| `telegramChatId` | Telegram only: the chat ID to send back to, without a prefix. Send it with `channel: "telegram"`: a bare chat ID without `channel` is refused with `400`. |
 | `instagramSenderId` | Instagram only: the sender's ID to send back to, without a prefix. |
 | `messengerSenderId` | Messenger only: the sender's ID to send back to, without a prefix. |
+| `isCallbackQuery` | Telegram only: `true` when the contact tapped an inline button. Such a message cannot be quoted in a reply. |
+| `isPostback` | Instagram and Messenger only: `true` when the contact tapped a button; `text` is its payload, or its title when it has none. |
 
 ### Replying from the same sender
 

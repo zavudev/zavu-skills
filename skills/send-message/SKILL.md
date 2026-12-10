@@ -45,7 +45,7 @@ The universal `to` field accepts several identifier formats. Routing follows `ch
 
 | Format | Example | Notes |
 |--------|---------|-------|
-| E.164 phone | `+14155551234` | SMS, WhatsApp, Voice, Telegram. |
+| E.164 phone | `+14155551234` | SMS, WhatsApp, Voice. Not Telegram: a bot cannot reach a phone number, only the chat ID of someone who wrote to it first. |
 | Email address | `user@example.com` | Defaults to `email`. |
 | WhatsApp BSUID | `US.13491208655302741918` | Business-scoped user ID. Routed to WhatsApp; use to message a contact who adopted a username and hid their phone number. |
 | Numeric chat ID | `123456789` | Telegram, Instagram, or Messenger chat/user ID. |
